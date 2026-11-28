@@ -377,6 +377,8 @@ enum class prim_kind : uint8_t {
     uint64_add, uint64_sub, uint64_mul, uint64_div, uint64_mod, uint64_land, uint64_lor, uint64_xor,
     uint64_shift_left, uint64_shift_right, uint64_dec_eq, uint64_dec_lt, uint64_dec_le,
     uint64_to_usize,
+    uint32_add, uint32_sub, uint32_mul, uint32_div, uint32_mod, uint32_dec_eq, uint32_dec_lt, uint32_dec_le,
+    nat_add, nat_sub, nat_mul, nat_div, nat_mod, nat_dec_eq, nat_dec_lt, nat_dec_le, nat_beq, nat_ble,
     array_uget, array_uget_borrowed, array_uset, array_usize
 };
 
@@ -411,6 +413,24 @@ static constexpr struct { char const * m_prefix; char const * m_fn; prim_kind m_
     {"UInt64", "decLt", prim_kind::uint64_dec_lt},
     {"UInt64", "decLe", prim_kind::uint64_dec_le},
     {"UInt64", "toUSize", prim_kind::uint64_to_usize},
+    {"UInt32", "add", prim_kind::uint32_add},
+    {"UInt32", "sub", prim_kind::uint32_sub},
+    {"UInt32", "mul", prim_kind::uint32_mul},
+    {"UInt32", "div", prim_kind::uint32_div},
+    {"UInt32", "mod", prim_kind::uint32_mod},
+    {"UInt32", "decEq", prim_kind::uint32_dec_eq},
+    {"UInt32", "decLt", prim_kind::uint32_dec_lt},
+    {"UInt32", "decLe", prim_kind::uint32_dec_le},
+    {"Nat", "add", prim_kind::nat_add},
+    {"Nat", "sub", prim_kind::nat_sub},
+    {"Nat", "mul", prim_kind::nat_mul},
+    {"Nat", "div", prim_kind::nat_div},
+    {"Nat", "mod", prim_kind::nat_mod},
+    {"Nat", "decEq", prim_kind::nat_dec_eq},
+    {"Nat", "decLt", prim_kind::nat_dec_lt},
+    {"Nat", "decLe", prim_kind::nat_dec_le},
+    {"Nat", "beq", prim_kind::nat_beq},
+    {"Nat", "ble", prim_kind::nat_ble},
     {"Array", "uget", prim_kind::array_uget},
     {"Array", "ugetBorrowed", prim_kind::array_uget_borrowed},
     {"Array", "uset", prim_kind::array_uset},
@@ -1095,6 +1115,27 @@ private:
         case prim_kind::uint64_dec_lt: return lean_uint64_dec_lt(n(0), n(1));
         case prim_kind::uint64_dec_le: return lean_uint64_dec_le(n(0), n(1));
         case prim_kind::uint64_to_usize: return lean_uint64_to_usize(n(0));
+        case prim_kind::uint32_add: return lean_uint32_add(n(0), n(1));
+        case prim_kind::uint32_sub: return lean_uint32_sub(n(0), n(1));
+        case prim_kind::uint32_mul: return lean_uint32_mul(n(0), n(1));
+        case prim_kind::uint32_div: return lean_uint32_div(n(0), n(1));
+        case prim_kind::uint32_mod: return lean_uint32_mod(n(0), n(1));
+        case prim_kind::uint32_dec_eq: return lean_uint32_dec_eq(n(0), n(1));
+        case prim_kind::uint32_dec_lt: return lean_uint32_dec_lt(n(0), n(1));
+        case prim_kind::uint32_dec_le: return lean_uint32_dec_le(n(0), n(1));
+        case prim_kind::nat_add: return lean_nat_add(eval_arg(args[0]).m_obj, eval_arg(args[1]).m_obj);
+        case prim_kind::nat_sub: return lean_nat_sub(eval_arg(args[0]).m_obj, eval_arg(args[1]).m_obj);
+        case prim_kind::nat_mul: return lean_nat_mul(eval_arg(args[0]).m_obj, eval_arg(args[1]).m_obj);
+        case prim_kind::nat_div: return lean_nat_div(eval_arg(args[0]).m_obj, eval_arg(args[1]).m_obj);
+        case prim_kind::nat_mod: return lean_nat_mod(eval_arg(args[0]).m_obj, eval_arg(args[1]).m_obj);
+        case prim_kind::nat_dec_eq:
+        case prim_kind::nat_beq:
+            return static_cast<uint64>(lean_nat_dec_eq(eval_arg(args[0]).m_obj, eval_arg(args[1]).m_obj));
+        case prim_kind::nat_dec_lt:
+            return static_cast<uint64>(lean_nat_dec_lt(eval_arg(args[0]).m_obj, eval_arg(args[1]).m_obj));
+        case prim_kind::nat_dec_le:
+        case prim_kind::nat_ble:
+            return static_cast<uint64>(lean_nat_dec_le(eval_arg(args[0]).m_obj, eval_arg(args[1]).m_obj));
         case prim_kind::array_uget: return lean_array_uget(eval_arg(args[1]).m_obj, n(2));
         case prim_kind::array_uget_borrowed:
             return const_cast<object *>(lean_array_uget_borrowed(eval_arg(args[1]).m_obj, n(2)));
