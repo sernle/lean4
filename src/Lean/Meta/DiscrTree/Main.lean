@@ -140,29 +140,27 @@ private partial def isNumeral (e : Expr) : Bool :=
       else false
 
 private partial def toNatLit? (e : Expr) : Option Literal :=
-  if isNumeral e then
-    if let some n := loop e then
-      some (.natVal n)
-    else
-      none
+  if let some n := loop e then
+    some (.natVal n)
   else
     none
 where
-  loop (e : Expr) : OptionT Id Nat := do
-    let f := e.getAppFn
-    match f with
-    | .lit (.natVal n) => return n
-    | .const fName .. =>
-      if fName == ``Nat.succ && e.getAppNumArgs == 1 then
-        let r ← loop e.appArg!
-        return r+1
-      else if fName == ``OfNat.ofNat && e.getAppNumArgs == 3 then
-        loop (e.getArg! 1)
-      else if fName == ``Nat.zero && e.getAppNumArgs == 0 then
-        return 0
-      else
-        failure
-    | _ => failure
+  loop (e : Expr) : Option Nat :=
+    match e with
+    | .lit (.natVal n) => some n
+    | _ =>
+      let f := e.getAppFn
+      match f with
+      | .const fName .. =>
+        if fName == ``Nat.succ && e.getAppNumArgs == 1 then
+          (loop e.appArg!).map (· + 1)
+        else if fName == ``OfNat.ofNat && e.getAppNumArgs == 3 then
+          loop (e.getArg! 1)
+        else if fName == ``Nat.zero && e.getAppNumArgs == 0 then
+          some 0
+        else
+          none
+      | _ => none
 
 private def isNatType (e : Expr) : MetaM Bool :=
   return (← whnf e).isConstOf ``Nat
@@ -179,9 +177,9 @@ private def isOffset (fName : Name) (e : Expr) : MetaM Bool := do
   if fName == ``Nat.add && e.getAppNumArgs == 2 then
     return isNumeral e.appArg!
   else if fName == ``Add.add && e.getAppNumArgs == 4 then
-    if (← isNatType (e.getArg! 0)) then return isNumeral e.appArg! else return false
+    if isNumeral e.appArg! then isNatType (e.getArg! 0) else return false
   else if fName == ``HAdd.hAdd && e.getAppNumArgs == 6 then
-    if (← isNatType (e.getArg! 1)) then return isNumeral e.appArg! else return false
+    if isNumeral e.appArg! then isNatType (e.getArg! 1) else return false
   else
     return fName == ``Nat.succ && e.getAppNumArgs == 1
 
@@ -271,12 +269,14 @@ private def pushArgs (root : Bool) (todo : Array Expr) (e : Expr) (noIndexAtArgs
     let e ← reduceDT e root
     let fn := e.getAppFn
     let push (k : Key) (nargs : Nat) (todo : Array Expr): MetaM (Key × Array Expr) := do
-      let info ← getFunInfoNArgs fn nargs
-      let todo ← if noIndexAtArgs then
-        pure <| pushWildcards nargs todo
+      if nargs == 0 then
+        return (k, todo)
+      else if noIndexAtArgs then
+        return (k, pushWildcards nargs todo)
       else
-        pushArgsAux info.paramInfo (nargs-1) e todo
-      return (k, todo)
+        let info ← getFunInfoNArgs fn nargs
+        let todo ← pushArgsAux info.paramInfo (nargs-1) e todo
+        return (k, todo)
     match fn with
     | .lit v     =>
       return (.lit v, todo)

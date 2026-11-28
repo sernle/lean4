@@ -135,11 +135,11 @@ partial def normLevel (u : Level) : M Level := do
     | .max v w     => return u.updateMax! (← normLevel v) (← normLevel w)
     | .imax v w    => return u.updateIMax! (← normLevel v) (← normLevel w)
     | .mvar mvarId =>
-      if (← getMCtx).getLevelDepth mvarId != (← getMCtx).depth then
+      let s ← get
+      if s.mctx.getLevelDepth mvarId != s.mctx.depth then
         return u
       else
-        let s ← get
-        match (← get).lmap[mvarId]? with
+        match s.lmap[mvarId]? with
         | some u' => pure u'
         | none    =>
           let u' := mkLevelParam <| Name.mkNum `_tc s.nextIdx
@@ -176,6 +176,8 @@ end MkTableKey
 
 /-- Remark: `mkTableKey` assumes `e` does not contain assigned metavariables. -/
 def mkTableKey [Monad m] [MonadMCtx m] (e : Expr) : m Expr := do
+  if !e.hasMVar then
+    return e
   let (r, s) := MkTableKey.normExpr e |>.run { mctx := (← getMCtx) }
   setMCtx s.mctx
   return r

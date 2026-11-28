@@ -65,6 +65,8 @@ local_decl local_ctx::get_local_decl(name const & n) const {
 
 template<bool is_lambda>
 expr local_ctx::mk_binding(size_t num, expr const * fvars, expr const & b, bool remove_dead_let) const {
+    if (num == 0)
+        return b;
     expr r     = abstract(b, num, fvars);
     size_t i = num;
     while (i > 0) {
