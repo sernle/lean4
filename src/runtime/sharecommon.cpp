@@ -13,13 +13,14 @@ namespace lean {
 extern "C" LEAN_EXPORT uint8 lean_sharecommon_eq(b_obj_arg o1, b_obj_arg o2) {
     lean_assert(!lean_is_scalar(o1));
     lean_assert(!lean_is_scalar(o2));
-    size_t sz1 = lean_object_data_byte_size(o1);
-    size_t sz2 = lean_object_data_byte_size(o2);
-    if (sz1 != sz2) return false;
-    // compare relevant parts of the header
+    if (o1 == o2) return true;
+    // compare relevant parts of the header before computing byte sizes
     uint8_t tag = lean_ptr_tag(o1);
     if (tag != lean_ptr_tag(o2)) return false;
     if (lean_ptr_other(o1) != lean_ptr_other(o2)) return false;
+    size_t sz1 = lean_object_data_byte_size(o1);
+    size_t sz2 = lean_object_data_byte_size(o2);
+    if (sz1 != sz2) return false;
     if (tag == LeanMPZ) {
         return mpz_value(o1) == mpz_value(o2);
     } else {

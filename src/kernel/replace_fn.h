@@ -61,14 +61,18 @@ public:
     replace_cache() {}
     replace_cache(replace_cache const &) = delete;
     ~replace_cache() {
-        for (size_t i = 0; i <= m_mask; i++)
-            if (m_slots[i].m_key)
-                lean_dec(m_slots[i].m_val);
+        if (m_size > 0) {
+            for (size_t i = 0; i <= m_mask; i++)
+                if (m_slots[i].m_key)
+                    lean_dec(m_slots[i].m_val);
+        }
         if (m_slots != m_initial)
             std::free(m_slots);
     }
     /* The cached result for `k` at `offset`, or `nullptr`; borrowed. */
     lean_object * find(lean_object * k, unsigned offset = 0) const {
+        if (m_size == 0)
+            return nullptr;
         size_t i = hash_of(k, offset) & m_mask;
         while (lean_object * key = m_slots[i].m_key) {
             if (key == k && m_slots[i].m_offset == offset)

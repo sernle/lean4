@@ -215,7 +215,7 @@ static expr instantiate_const_lparams(expr const & e, names const & lps, levels 
 }
 
 expr instantiate_lparams(expr const & e, names const & lps, levels const & ls) {
-    if (!has_param_univ(e))
+    if (!has_param_univ(e) || is_nil(lps) || is_nil(ls))
         return e;
     return replace_tpl(e, [&](expr const & e, unsigned) -> optional<expr> {
             if (is_constant(e)) {

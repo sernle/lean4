@@ -1092,10 +1092,10 @@ inline optional<expr> is_nat_succ(expr const & t) {
 lbool type_checker::is_def_eq_offset(expr const & t, expr const & s) {
     if (is_nat_zero(t) && is_nat_zero(s))
         return l_true;
-    optional<expr> pred_t = is_nat_succ(t);
-    optional<expr> pred_s = is_nat_succ(s);
-    if (pred_t && pred_s) {
-        return to_lbool(is_def_eq_core(*pred_t, *pred_s));
+    if (optional<expr> pred_t = is_nat_succ(t)) {
+        if (optional<expr> pred_s = is_nat_succ(s)) {
+            return to_lbool(is_def_eq_core(*pred_t, *pred_s));
+        }
     }
     return l_undef;
 }

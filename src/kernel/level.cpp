@@ -50,6 +50,8 @@ extern "C" LEAN_EXPORT uint64_t lean_level_mk_data (uint64_t h, object * depth, 
 }
 
 bool is_explicit(level const & l) {
+    if (has_param(l) || has_mvar(l))
+        return false;
     switch (kind(l)) {
     case level_kind::Zero:
         return true;
@@ -72,13 +74,15 @@ pair<level, unsigned> to_offset(level l) {
 }
 
 level mk_max(level const & l1, level const & l2)  {
-    if (is_explicit(l1) && is_explicit(l2)) {
-        return get_depth(l1) >= get_depth(l2) ? l1 : l2;
-    } else if (l1 == l2) {
+    if (is_eqp(l1, l2)) {
         return l1;
     } else if (is_zero(l1)) {
         return l2;
     } else if (is_zero(l2)) {
+        return l1;
+    } else if (is_explicit(l1) && is_explicit(l2)) {
+        return get_depth(l1) >= get_depth(l2) ? l1 : l2;
+    } else if (l1 == l2) {
         return l1;
     } else if (is_max(l2) && (max_lhs(l2) == l1 || max_rhs(l2) == l1)) {
         return l2;  // if l2 == (max l1 l'), then max l1 l2 == l2
@@ -116,9 +120,9 @@ level mk_imax(level const & l1, level const & l2) {
 }
 
 bool operator==(level const & l1, level const & l2) {
+    if (is_eqp(l1, l2))       return true;
     if (kind(l1) != kind(l2)) return false;
     if (hash(l1) != hash(l2)) return false;
-    if (is_eqp(l1, l2))       return true;
     switch (kind(l1)) {
     case level_kind::Zero:
         return true;

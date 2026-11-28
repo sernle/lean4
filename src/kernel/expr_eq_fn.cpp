@@ -64,9 +64,9 @@ class expr_eq_fn {
                 mdata_data(a) == mdata_data(b);
         case expr_kind::Proj:
             return
-                apply(proj_expr(a), proj_expr(b)) &&
+                proj_idx(a) == proj_idx(b) &&
                 proj_sname(a) == proj_sname(b) &&
-                proj_idx(a) == proj_idx(b);
+                apply(proj_expr(a), proj_expr(b));
         case expr_kind::Const:
             return
                 const_name(a) == const_name(b) &&
@@ -86,17 +86,16 @@ class expr_eq_fn {
         }
         case expr_kind::Lambda: case expr_kind::Pi:
             return
+                (!CompareBinderInfo || (binding_info(a) == binding_info(b) && binding_name(a) == binding_name(b))) &&
                 apply(binding_domain(a), binding_domain(b)) &&
-                apply(binding_body(a), binding_body(b)) &&
-                (!CompareBinderInfo || binding_name(a) == binding_name(b)) &&
-                (!CompareBinderInfo || binding_info(a) == binding_info(b));
+                apply(binding_body(a), binding_body(b));
         case expr_kind::Let:
             return
+                let_nondep(a) == let_nondep(b) &&
+                (!CompareBinderInfo || let_name(a) == let_name(b)) &&
                 apply(let_type(a), let_type(b)) &&
                 apply(let_value(a), let_value(b)) &&
-                apply(let_body(a), let_body(b)) &&
-                let_nondep(a) == let_nondep(b) &&
-                (!CompareBinderInfo || let_name(a) == let_name(b));
+                apply(let_body(a), let_body(b));
         }
         lean_unreachable(); // LCOV_EXCL_LINE
     }
@@ -248,9 +247,9 @@ class budgeted_expr_eq_fn {
                 mdata_eq(mdata_data(a), mdata_data(b));
         case expr_kind::Proj:
             return
-                apply(proj_expr(a), proj_expr(b)) &&
+                proj_idx(a) == proj_idx(b) &&
                 proj_sname(a) == proj_sname(b) &&
-                proj_idx(a) == proj_idx(b);
+                apply(proj_expr(a), proj_expr(b));
         case expr_kind::Const:
             return
                 const_name(a) == const_name(b) &&
@@ -271,17 +270,16 @@ class budgeted_expr_eq_fn {
         }
         case expr_kind::Lambda: case expr_kind::Pi:
             return
+                (!CompareBinderInfo || (binding_info(a) == binding_info(b) && binding_name(a) == binding_name(b))) &&
                 apply(binding_domain(a), binding_domain(b)) &&
-                apply(binding_body(a), binding_body(b)) &&
-                (!CompareBinderInfo || binding_name(a) == binding_name(b)) &&
-                (!CompareBinderInfo || binding_info(a) == binding_info(b));
+                apply(binding_body(a), binding_body(b));
         case expr_kind::Let:
             return
+                let_nondep(a) == let_nondep(b) &&
+                (!CompareBinderInfo || let_name(a) == let_name(b)) &&
                 apply(let_type(a), let_type(b)) &&
                 apply(let_value(a), let_value(b)) &&
-                apply(let_body(a), let_body(b)) &&
-                let_nondep(a) == let_nondep(b) &&
-                (!CompareBinderInfo || let_name(a) == let_name(b));
+                apply(let_body(a), let_body(b));
         }
         lean_unreachable(); // LCOV_EXCL_LINE
     }
