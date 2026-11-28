@@ -671,10 +671,10 @@ def resume : SynthM Unit := do
     | none      => return ()
     | some mctx =>
       withMCtx mctx do
-      let goal    ← inferType cNode.mvar
-      let subgoal ← inferType mvar
       withTraceNode `Meta.synthInstance.resume
         (fun _ => withMCtx cNode.mctx do
+          let goal    ← inferType cNode.mvar
+          let subgoal ← inferType mvar
           return m!"propagating {← instantiateMVars answer.resultType} to subgoal {← instantiateMVars subgoal} of {← instantiateMVars goal}") do
       trace[Meta.synthInstance.resume] "size: {cNode.size + answer.size}"
       consume { key := cNode.key, mvar := cNode.mvar, subgoals := rest, mctx, size := cNode.size + answer.size }
@@ -765,12 +765,12 @@ are erased from the cache key. However, universe levels that only appear in outp
 types (e.g., `?u` corresponding to the result type's universe) must also be erased to avoid
 cache misses when the same query is issued with different universe metavariable IDs.
 -/
-private def preprocess (type : Expr) : MetaM PreprocessResult :=
+private def preprocess (type : Expr) : MetaM PreprocessResult := do
   let keyExprWildcard := mkFVar { name := `__wild__  }
   let keyLevelWildcard := mkLevelParam `__wild__
-  forallTelescopeReducing type fun xs typeBody => do
-    let typeBody ← whnf typeBody
-    let type ← mkForallFVars xs typeBody
+  let typeWhnf ← whnf type
+  let finish (xs : Array Expr) (typeBody : Expr) : MetaM PreprocessResult := do
+    let type ← if xs.isEmpty then pure typeBody else mkForallFVars xs typeBody
     if !type.hasMVar then return { type, kind := .noMVars }
     /-
     **Note**: Workaround for classes such as `class ToLevel.{u}`. They do not have any parameters,
@@ -800,8 +800,14 @@ private def preprocess (type : Expr) : MetaM PreprocessResult :=
         mkApp (norm f (i-1)) a
       | _ => c
     let typeBody := norm typeBody (typeBody.getAppNumArgs - 1)
-    let cacheKeyType ← mkForallFVars xs typeBody
+    let cacheKeyType ← if xs.isEmpty then pure typeBody else mkForallFVars xs typeBody
     return { type, cacheKeyType, kind := .mvarsOutputParams }
+  if !typeWhnf.isForall then
+    finish #[] typeWhnf
+  else
+    forallTelescopeReducing typeWhnf fun xs typeBody => do
+      let typeBody ← whnf typeBody
+      finish xs typeBody
 
 private partial def preprocessOutParam (type : Expr) : MetaM Expr :=
   forallTelescope type fun xs typeBody => do
@@ -892,12 +898,16 @@ private def checkMayHaveSideEffects (result : Expr) : MetaM Bool := do
   let mut i := 0
   while h : i < s.fvarIds.size do
     let localDecl ← s.fvarIds[i].getDecl
-    let type ← instantiateMVars localDecl.type
-    if type.hasExprMVar || type.hasLevelMVar then return true
+    let mut type := localDecl.type
+    if type.hasMVar then
+      type ← instantiateMVars type
+      if type.hasExprMVar || type.hasLevelMVar then return true
     s := collectFVars s type
     if let some value := localDecl.value? then
-      let value ← instantiateMVars value
-      if value.hasExprMVar || value.hasLevelMVar then return true
+      let mut value := value
+      if value.hasMVar then
+        value ← instantiateMVars value
+        if value.hasExprMVar || value.hasLevelMVar then return true
       s := collectFVars s value
     i := i + 1
   return false
@@ -1168,23 +1178,34 @@ private def findRelevantResult? (baseKey : SynthInstanceCacheKey) (typeSt : Synt
     MetaM (Option (SynthInstanceSharedEntry × SynthNorm.Context)) := do
   let opts ← getOptionsUnrestricted
   let env ← getEnv
-  let candidates :=
-    ((← get).cache.synthInstance.shared.find? baseKey).getD [] ++
-      (env.synthCache.shared.find? baseKey).getD []
-  -- Entries for different contexts mostly share their classes: normalize once per class set.
+  let checkList (candidates : List SynthInstanceSharedEntry)
+      (ctxs : Array (Array Name × Option SynthNorm.Context)) :
+      MetaM (Option (SynthInstanceSharedEntry × SynthNorm.Context) × Array (Array Name × Option SynthNorm.Context)) := do
+    let mut ctxs := ctxs
+    for e in candidates do
+      let rel := e.relevant
+      unless validOptionAccesses opts e.deps && validEnvDeps env e.deps do continue
+      let ctx? ← match ctxs.find? (·.1 == rel.classes) with
+        | some (_, ctx?) => pure ctx?
+        | none =>
+          let filtered := localInsts.filter fun li => rel.classes.contains li.className
+          if filtered.size != rel.canonLocalInsts.size then
+            continue
+          let ctx? ← SynthNorm.extendJoint? typeSt type filtered
+          ctxs := ctxs.push (rel.classes, ctx?)
+          pure ctx?
+      let some ctx := ctx? | continue
+      if ctx.canonLocalInsts == rel.canonLocalInsts && ctx.fvarTypes == rel.fvarTypes then
+        return (some (e, ctx), ctxs)
+    return (none, ctxs)
   let mut ctxs : Array (Array Name × Option SynthNorm.Context) := #[]
-  for e in candidates do
-    let rel := e.relevant
-    unless validOptionAccesses opts e.deps && validEnvDeps env e.deps do continue
-    let ctx? ← match ctxs.find? (·.1 == rel.classes) with
-      | some (_, ctx?) => pure ctx?
-      | none =>
-        let ctx? ← SynthNorm.extendJoint? typeSt type (localInsts.filter fun li => rel.classes.contains li.className)
-        ctxs := ctxs.push (rel.classes, ctx?)
-        pure ctx?
-    let some ctx := ctx? | continue
-    if ctx.canonLocalInsts == rel.canonLocalInsts && ctx.fvarTypes == rel.fvarTypes then
-      return some (e, ctx)
+  if let some cands := (← get).cache.synthInstance.shared.find? baseKey then
+    let (res?, ctxs') ← checkList cands ctxs
+    if res?.isSome then return res?
+    ctxs := ctxs'
+  if let some cands := env.synthCache.shared.find? baseKey then
+    let (res?, _) ← checkList cands ctxs
+    return res?
   return none
 
 /--
